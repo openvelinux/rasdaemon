@@ -1,0 +1,42 @@
+From: liubing.byron <liubing.byron@bytedance.com>
+Date: Tue, 27 Oct 2026 08:28:40 +0800
+Subject: [PATCH] derive trace sub-buffer size from parsed header_page metadata
+
+Problem:
+The old parser reads header_page but keeps a fixed 8192-byte sub-buffer
+allocation, losing the earlier metadata-size calculation.
+
+Trigger and observable effect:
+Trace sub-buffers are larger than the fixed allocation, such as a 64K-page
+host; partial data may omit the stored missed-event trailer.
+
+Change and scope:
+Use tep_get_sub_buffer_size after successful header parsing, preserving the
+existing interface and read/parse failure fallback.
+
+Validation and limits:
+4K/64K/128K metadata and a partial-page missed-count boundary are checked;
+128K is synthetic metadata, not a hardware configuration assertion.
+
+Upstream status and removal condition:
+Prepare a generic trace-size fix for current upstream, whose fixed 4096
+fallback is not sufficient for the selected 64K support.
+
+Forwarded: no
+
+---
+diff --git a/ras-events.c b/ras-events.c
+--- a/ras-events.c
++++ b/ras-events.c
+@@ -406,6 +406,11 @@
+ 		goto error;
+ 	if (tep_parse_header_page(pevent, buf, len, sizeof(long)))
+ 		goto error;
++
++	/* header_page describes the trace sub-buffer, which can exceed PAGE_SIZE. */
++	len = tep_get_sub_buffer_size(pevent);
++	if (len > 0)
++		page_size = len;
+ 
+ error:
+ 	close(fd);
