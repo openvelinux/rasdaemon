@@ -1,0 +1,30 @@
+From: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+Date: Tue, 29 Sep 2026 09:46:07 +0000
+Subject: [PATCH] ras-non-standard: properly store sec_type UUID
+
+UUIDs are a 16-byte binary type which may contain bytes with zero.
+
+Instead of using strlen, use its fixed size.
+
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: SQLite 16-byte UUID bind source hunk
+only; later tests/test-sqlite3.c infrastructure is excluded.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/eed3e705e88b2d050237ee0e02e8431c0d358a4c
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/eed3e705e88b2d050237ee0e02e8431c0d358a4c
+
+---
+diff --git a/ras-record.c b/ras-record.c
+index eed7aca..ff9643a 100644
+--- a/ras-record.c
++++ b/ras-record.c
+@@ -169,7 +169,7 @@ int ras_store_non_standard_record(struct ras_events *ras, struct ras_non_standar
+ 	log(TERM, LOG_INFO, "non_standard_event store: %p\n", priv->stmt_non_standard_record);
+ 
+ 	sqlite3_bind_text(priv->stmt_non_standard_record,  1, ev->timestamp, -1, NULL);
+-	sqlite3_bind_blob(priv->stmt_non_standard_record,  2, ev->sec_type, -1, NULL);
++	sqlite3_bind_blob(priv->stmt_non_standard_record,  2, ev->sec_type, 16, NULL);
+ 	sqlite3_bind_blob(priv->stmt_non_standard_record,  3, ev->fru_id, 16, NULL);
+ 	sqlite3_bind_text(priv->stmt_non_standard_record,  4, ev->fru_text, -1, NULL);
+ 	sqlite3_bind_text(priv->stmt_non_standard_record,  5, ev->severity, -1, NULL);

@@ -1,0 +1,47 @@
+From: Jongwon Lee <ai@linux.com>
+Date: Sat, 19 Sep 2026 08:05:53 +0900
+Subject: [PATCH] ras-mce-handler: store 64-bit MCE registers as INT64
+
+mcgcap, mcgstatus and ppin are uint64_t in struct mce_event, but
+mce_record_fields[] declares them as DB_TYPE_INT32. The sqlite3 backend
+binds those with sqlite3_bind_int(), so the upper 32 bits are dropped on
+INSERT and the value is sign-extended on read.
+
+ppin is the one that matters: it is a 64-bit processor serial, so two
+CPUs sharing the low 32 bits end up with the same value. 0x123456789abcdef0
+and 0x000000009abcdef0 both read back as -1698898192.
+
+Use DB_TYPE_INT64 for the three fields. sqlite3 maps INT32 and INT64 to
+the same column type (INTEGER), so existing databases keep working with
+no migration. On MySQL and PostgreSQL new tables get BIGINT instead of
+INT; existing tables are untouched, as db_alter_table() only adds columns.
+
+Extend test_mc_event_recording() to check that the MSR-backed fields
+survive a round trip.
+
+Signed-off-by: Jongwon Lee <ai@linux.com>
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: mcgcap/mcgstatus use
+sqlite3_bind_int64; ppin is already 64-bit in Debian 0.8.3-1. No schema
+change.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/99391a1e7f61da63bd16c04d65585092f8d5fd03
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/99391a1e7f61da63bd16c04d65585092f8d5fd03
+
+---
+diff --git a/ras-record.c b/ras-record.c
+index ff9643a..a9bb0c5 100644
+--- a/ras-record.c
++++ b/ras-record.c
+@@ -366,8 +366,8 @@ int ras_store_mce_record(struct ras_events *ras, struct mce_event *ev)
+ 	log(TERM, LOG_INFO, "mce_record store: %p\n", priv->stmt_mce_record);
+ 
+ 	sqlite3_bind_text(priv->stmt_mce_record,  1, ev->timestamp, -1, NULL);
+-	sqlite3_bind_int   (priv->stmt_mce_record,  2, ev->mcgcap);
+-	sqlite3_bind_int   (priv->stmt_mce_record,  3, ev->mcgstatus);
++	sqlite3_bind_int64(priv->stmt_mce_record,  2, ev->mcgcap);
++	sqlite3_bind_int64(priv->stmt_mce_record,  3, ev->mcgstatus);
+ 	sqlite3_bind_int64(priv->stmt_mce_record,  4, ev->status);
+ 	sqlite3_bind_int64(priv->stmt_mce_record,  5, ev->addr);
+ 	sqlite3_bind_int64(priv->stmt_mce_record,  6, ev->misc);

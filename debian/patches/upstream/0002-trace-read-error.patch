@@ -1,0 +1,26 @@
+From: Shiju Jose <shiju.jose@huawei.com>
+Date: Tue, 3 Jun 2025 16:47:39 +0100
+Subject: [PATCH] ras-events: fix for return error code in add_event_handler()
+
+Fix for return the error code in add_event_handler().
+
+Signed-off-by: Shiju Jose <shiju.jose@huawei.com>
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Origin: upstream, https://github.com/mchehab/rasdaemon/commit/728245f1cc55ec0db8a6a1c2e957b130490169b4
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/728245f1cc55ec0db8a6a1c2e957b130490169b4
+
+---
+diff --git a/ras-events.c b/ras-events.c
+index c7ee801..3522537 100644
+--- a/ras-events.c
++++ b/ras-events.c
+@@ -875,7 +875,7 @@ static int add_event_handler(struct ras_events *ras, struct tep_handle *pevent,
+ 			log(TERM, LOG_ERR, "Can't get arch page size\n");
+ 			free(page);
+ 			close(fd);
+-			return size;
++			return rc;
+ 		}
+ 		size += rc;
+ 	} while (rc > 0);

@@ -1,0 +1,31 @@
+From: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+Date: Tue, 29 Sep 2026 09:46:07 +0000
+Subject: [PATCH] ras-extlog: avoid invalid mask shift
+
+pa_mask_lsb is a signed int8_t. Fix the check to avoid negative
+values or too high ones.
+
+Add tests to check it.
+
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: extlog mask source hunk only; later-
+module tests/test-events.c infrastructure is excluded.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/5c0751757a5e8ce87307d512c41544ca84298a4b
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/5c0751757a5e8ce87307d512c41544ca84298a4b
+
+---
+diff --git a/ras-extlog-handler.c b/ras-extlog-handler.c
+index 46c06cf..d2bb35b 100644
+--- a/ras-extlog-handler.c
++++ b/ras-extlog-handler.c
+@@ -54,7 +54,7 @@ static char *err_severity(int severity)
+ 
+ static unsigned long long err_mask(int lsb)
+ {
+-	if (lsb == 0xff)
++	if (lsb < 0 || lsb >= 64)
+ 		return ~0ull;
+ 	return ~((1ull << lsb) - 1);
+ }

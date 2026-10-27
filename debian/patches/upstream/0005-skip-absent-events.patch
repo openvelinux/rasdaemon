@@ -1,0 +1,57 @@
+From: Ruidong Tian <tianruidong@linux.alibaba.com>
+Date: Tue, 25 Mar 2025 10:16:13 +0800
+Subject: [PATCH] rasdaemon: skip doesn't exist event
+
+When compiling rasdaemon with the --enable-all configuration flag,
+the system may detect unsupported hardware events - for instance,
+ARM-specific events on x86 architectures. This causes the program
+to enter a busy-wait loop in the wait_access function. A better
+approach would be to explicitly skip these architecture-mismatched
+events during initialization.
+
+Signed-off-by: Ruidong Tian <tianruidong@linux.alibaba.com>
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: Applies the original change to the pre-reorganization
+ras-events.c path.
+
+Origin: upstream, https://github.com/mchehab/rasdaemon/commit/2143bd2c8104d64a81a4fced909cd2a61895ea8c
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/2143bd2c8104d64a81a4fced909cd2a61895ea8c
+
+---
+diff --git a/ras-events.c b/ras-events.c
+index 2220e9a..1ebb10f 100644
+--- a/ras-events.c
++++ b/ras-events.c
+@@ -826,6 +826,18 @@ static int select_tracing_timestamp(struct ras_events *ras)
+ 	return 0;
+ }
+ 
++static bool check_event_exist(struct ras_events *ras, char *group, char *event)
++{
++	char fname[MAX_PATH + 256];
++
++	snprintf(fname, sizeof(fname), "%s/tracing/events/%s/%s",
++		 ras->debugfs, group, event);
++	if (access(fname, F_OK) == 0)
++		return true;
++
++	return false;
++}
++
+ #define EVENT_DISABLED	1
+ 
+ static int add_event_handler(struct ras_events *ras, struct tep_handle *pevent,
+@@ -837,6 +849,12 @@ static int add_event_handler(struct ras_events *ras, struct tep_handle *pevent,
+ 	char *page, fname[MAX_PATH + 1];
+ 	struct tep_event_filter *filter = NULL;
+ 
++	if (!check_event_exist(ras, group, event)) {
++		log(ALL, LOG_WARNING, "%s:%s event not exist\n",
++		    group, event);
++		return -EINVAL;
++	}
++
+ 	snprintf(fname, sizeof(fname), "events/%s/%s/format", group, event);
+ 
+ 	fd = open_trace(ras, fname, O_RDONLY);

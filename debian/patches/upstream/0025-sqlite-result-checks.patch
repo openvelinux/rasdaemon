@@ -1,0 +1,334 @@
+From: Kai-Heng Feng <kaihengf@nvidia.com>
+Date: Fri, 14 Nov 2025 02:51:36 -0800
+Subject: [PATCH] rasdaemon: Fix SQLite API return code checks
+
+Correct return code validation for sqlite3_step() and sqlite3_reset():
+- sqlite3_step() returns SQLITE_DONE on success, not SQLITE_OK
+- sqlite3_reset() returns SQLITE_OK on success, not SQLITE_DONE
+
+Fixed across ras-record.c and all non-standard event handlers.
+
+Signed-off-by: Kai-Heng Feng <kaihengf@nvidia.com>
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: Refreshes context for the 0.8.3 statement layout; the
+step/reset semantics are unchanged.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/f8112098fd7a423681e81f7bf3d221bfef03a764
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/f8112098fd7a423681e81f7bf3d221bfef03a764
+
+---
+diff --git a/non-standard-ampere.c b/non-standard-ampere.c
+--- a/non-standard-ampere.c
++++ b/non-standard-ampere.c
+@@ -476,12 +476,12 @@
+ 	int rc;
+ 
+ 	rc = sqlite3_step(ev_decoder->stmt_dec_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do %s step on sqlite: error = %d\n", name, rc);
+ 
+ 	rc = sqlite3_reset(ev_decoder->stmt_dec_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to reset %s on sqlite: error = %d\n", name, rc);
+ 
+diff --git a/non-standard-hisilicon.c b/non-standard-hisilicon.c
+--- a/non-standard-hisilicon.c
++++ b/non-standard-hisilicon.c
+@@ -112,12 +112,12 @@
+ 		return 0;
+ 
+ 	rc = sqlite3_step(ev_decoder->stmt_dec_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do %s step on sqlite: error = %d\n", name, rc);
+ 
+ 	rc = sqlite3_reset(ev_decoder->stmt_dec_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to reset %s on sqlite: error = %d\n", name, rc);
+ 
+diff --git a/non-standard-jaguarmicro.c b/non-standard-jaguarmicro.c
+--- a/non-standard-jaguarmicro.c
++++ b/non-standard-jaguarmicro.c
+@@ -622,13 +622,13 @@
+ 	int rc;
+ 
+ 	rc = sqlite3_step(ev_decoder->stmt_dec_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do step on sqlite. Table = %s error = %d\n",
+ 			tab_name, rc);
+ 
+ 	rc = sqlite3_reset(ev_decoder->stmt_dec_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to reset on sqlite. Table = %s error = %d\n",
+ 			tab_name, rc);
+diff --git a/non-standard-yitian.c b/non-standard-yitian.c
+--- a/non-standard-yitian.c
++++ b/non-standard-yitian.c
+@@ -95,11 +95,11 @@
+ 	sqlite3_bind_text(stmt,  3, ev->reg_msg, -1, NULL);
+ 
+ 	rc = sqlite3_step(stmt);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do yitian_ddr_reg_dump_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(stmt);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset yitian_ddr_reg_dump_event on sqlite: error = %d\n", rc);
+ 	log(TERM, LOG_INFO, "register inserted at db\n");
+diff --git a/ras-record.c b/ras-record.c
+--- a/ras-record.c
++++ b/ras-record.c
+@@ -77,11 +77,11 @@
+ 	sqlite3_bind_int64(priv->stmt_mc_event, 12, ev->syndrome);
+ 	sqlite3_bind_text(priv->stmt_mc_event, 13, ev->driver_detail, -1, NULL);
+ 	rc = sqlite3_step(priv->stmt_mc_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do mc_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_mc_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset mc_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -124,11 +124,11 @@
+ 	sqlite3_bind_text(priv->stmt_aer_event,  4, ev->msg, -1, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_aer_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do aer_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_aer_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset aer_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -176,11 +176,11 @@
+ 	sqlite3_bind_blob(priv->stmt_non_standard_record,  6, ev->error, ev->length, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_non_standard_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do non_standard_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_non_standard_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset non_standard_event on sqlite: error = %d\n", rc);
+ 	log(TERM, LOG_INFO, "register inserted at db\n");
+@@ -246,11 +246,11 @@
+ 	sqlite3_bind_int64(priv->stmt_arm_record,  14,  ev->phy_fault_addr);
+ 
+ 	rc = sqlite3_step(priv->stmt_arm_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do arm_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_arm_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset arm_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -298,11 +298,11 @@
+ 	sqlite3_bind_blob(priv->stmt_extlog_record,  8, ev->cper_data, ev->cper_data_length, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_extlog_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do extlog_mem_record step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_extlog_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset extlog_mem_record on sqlite: error = %d\n",
+ 		    rc);
+@@ -393,11 +393,11 @@
+ 	sqlite3_bind_text(priv->stmt_mce_record, 25, ev->mc_location, -1, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_mce_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do mce_record step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_mce_record);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset mce_record on sqlite: error = %d\n",
+ 		    rc);
+@@ -445,11 +445,11 @@
+ 	sqlite3_bind_text(priv->stmt_devlink_event,  6, ev->msg, -1, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_devlink_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do devlink_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_devlink_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset devlink_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -499,11 +499,11 @@
+ 	sqlite3_bind_text(priv->stmt_diskerror_event,  7, ev->cmd, -1, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_diskerror_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do diskerror_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_diskerror_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset diskerror_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -547,12 +547,12 @@
+ 	sqlite3_bind_text(priv->stmt_mf_event,  4, ev->action_result, -1, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_mf_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do memory_failure_event step on sqlite: error = %d\n", rc);
+ 
+ 	rc = sqlite3_reset(priv->stmt_mf_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset memory_failure_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -614,11 +614,11 @@
+ 	sqlite3_bind_text(priv->stmt_cxl_poison_event, 13, ev->overflow_ts, -1, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_cxl_poison_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do cxl_poison_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_cxl_poison_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset cxl_poison_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -665,11 +665,11 @@
+ 	sqlite3_bind_blob(priv->stmt_cxl_aer_ue_event, 7, ev->header_log, CXL_HEADERLOG_SIZE, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_cxl_aer_ue_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do cxl_aer_ue_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_cxl_aer_ue_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset cxl_aer_ue_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -712,11 +712,11 @@
+ 	sqlite3_bind_int(priv->stmt_cxl_aer_ce_event, 5, ev->error_status);
+ 
+ 	rc = sqlite3_step(priv->stmt_cxl_aer_ce_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do cxl_aer_ce_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_cxl_aer_ce_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset cxl_aer_ce_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -765,11 +765,11 @@
+ 	sqlite3_bind_text(priv->stmt_cxl_overflow_event, 8, ev->last_ts, -1, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_cxl_overflow_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do cxl_overflow_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_cxl_overflow_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset cxl_overflow_event on sqlite: error = %d\n",
+ 		    rc);
+@@ -847,11 +847,11 @@
+ 			  CXL_EVENT_RECORD_DATA_LENGTH, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_cxl_generic_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do stmt_cxl_generic_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_cxl_generic_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset stmt_cxl_generic_event on sqlite: error = %d\n", rc);
+ 	log(TERM, LOG_INFO, "register inserted at db\n");
+@@ -940,11 +940,11 @@
+ 	sqlite3_bind_int(priv->stmt_cxl_general_media_event, idx++, ev->cme_count);
+ 
+ 	rc = sqlite3_step(priv->stmt_cxl_general_media_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do stmt_cxl_general_media_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_cxl_general_media_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset stmt_cxl_general_media_event on sqlite: error = %d\n", rc);
+ 	log(TERM, LOG_INFO, "register inserted at db\n");
+@@ -1045,11 +1045,11 @@
+ 	sqlite3_bind_int(priv->stmt_cxl_dram_event, idx++, ev->cvme_count);
+ 
+ 	rc = sqlite3_step(priv->stmt_cxl_dram_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do stmt_cxl_dram_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_cxl_dram_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset stmt_cxl_dram_event on sqlite: error = %d\n", rc);
+ 	log(TERM, LOG_INFO, "register inserted at db\n");
+@@ -1129,11 +1129,11 @@
+ 			  CXL_PLDM_RES_ID_LEN, NULL);
+ 
+ 	rc = sqlite3_step(priv->stmt_cxl_memory_module_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_DONE)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed to do stmt_cxl_memory_module_event step on sqlite: error = %d\n", rc);
+ 	rc = sqlite3_reset(priv->stmt_cxl_memory_module_event);
+-	if (rc != SQLITE_OK && rc != SQLITE_DONE)
++	if (rc != SQLITE_OK)
+ 		log(TERM, LOG_ERR,
+ 		    "Failed reset stmt_cxl_memory_module_event on sqlite: error = %d\n", rc);
+ 	log(TERM, LOG_INFO, "register inserted at db\n");

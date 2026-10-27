@@ -1,0 +1,43 @@
+From: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+Date: Sun, 30 Aug 2026 06:31:36 +0000
+Subject: [PATCH] mce-amd: add missing else at status classification
+
+As reported on issue 251, the error type classification is
+overriding error_msg because it lacks two else clauses.
+
+Add them, together with an unit test to check amd decode
+logic..
+
+Closes: https://github.com/mchehab/rasdaemon/issues/251
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: AMD classification source hunk only;
+later-module tests/test-events.c infrastructure is excluded.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/fce530747a2002e6adf90c309bba1a830894ef36
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/fce530747a2002e6adf90c309bba1a830894ef36
+
+---
+diff --git a/mce-amd.c b/mce-amd.c
+index 1519d0d..01b0145 100644
+--- a/mce-amd.c
++++ b/mce-amd.c
+@@ -74,13 +74,14 @@ void decode_amd_errcode(struct mce_event *e)
+ 		if (e->status & MCI_STATUS_PCC)
+ 			strscpy(e->error_msg, "System Fatal error.",
+ 				sizeof(e->error_msg));
+-		if (e->mcgstatus & MCG_STATUS_RIPV)
++		else if (e->mcgstatus & MCG_STATUS_RIPV)
+ 			strscpy(e->error_msg,
+ 				"Uncorrected, software restartable error.",
+ 				sizeof(e->error_msg));
+-		strscpy(e->error_msg,
+-			"Uncorrected, software containable error.",
+-			sizeof(e->error_msg));
++		else
++			strscpy(e->error_msg,
++				"Uncorrected, software containable error.",
++				sizeof(e->error_msg));
+ 	} else if (e->status & MCI_STATUS_DEFERRED) {
+ 		strscpy(e->error_msg, "Deferred error, no action required.",
+ 			sizeof(e->error_msg));

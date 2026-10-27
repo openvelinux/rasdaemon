@@ -1,0 +1,59 @@
+From: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+Date: Tue, 8 Sep 2026 10:21:18 +0200
+Subject: [PATCH] ras-events: better handle error conditions
+
+Cleanup and improve error messages inside ras-events and ensure
+that rasdaemon will return the expected exit status.
+
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: Backports only collector runtime status propagation to
+the legacy paths. The old explicit enable/disable CLI return contract is
+outside this upstream change.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/eb0cf0eeb18af8ccaa248260ac2c721a69cda584
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/eb0cf0eeb18af8ccaa248260ac2c721a69cda584
+
+---
+diff --git a/ras-events.c b/ras-events.c
+--- a/ras-events.c
++++ b/ras-events.c
+@@ -494,6 +494,7 @@
+ 	unsigned long long time_stamp;
+ 	void *data;
+ 	int ready, i, count_nready;
++	int result = -EINVAL;
+ 	struct kbuffer *kbuf;
+ 	void *page;
+ 	struct pollfd fds[n_cpus + 1];
+@@ -587,7 +588,8 @@
+ 			    fdsiginfo.ssi_signo == SIGQUIT) {
+ 				log(TERM, LOG_INFO, "Received signal=%d\n",
+ 				    fdsiginfo.ssi_signo);
+-				goto  cleanup;
++				result = 0;
++				goto cleanup;
+ 			} else {
+ 				log(TERM, LOG_INFO,
+ 				    "Received unexpected signal=%d\n",
+@@ -667,7 +669,7 @@
+ 	if (legacy_kernel)
+ 		return LEGACY_KERNEL;
+ 
+-	return -EINVAL;
++	return result;
+ }
+ 
+ static int read_ras_event(int fd,
+diff --git a/rasdaemon.c b/rasdaemon.c
+--- a/rasdaemon.c
++++ b/rasdaemon.c
+@@ -209,7 +207,5 @@
+ 		if (daemon(0, 0))
+ 			exit(EXIT_FAILURE);
+ 
+-	handle_ras_events(args.record_events, args.enable_ipmitool);
+-
+-	return 0;
++	return handle_ras_events(args.record_events, args.enable_ipmitool) ? EXIT_FAILURE : EXIT_SUCCESS;
+ }

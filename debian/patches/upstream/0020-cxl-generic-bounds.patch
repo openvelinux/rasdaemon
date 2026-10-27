@@ -1,0 +1,26 @@
+From: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+Date: Tue, 25 Aug 2026 17:13:03 +0000
+Subject: [PATCH] rasdaemon: fix several security issues
+
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: CXL generic raw-data length
+validation only.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/154bdc1f09372d37e5bb3fe0d608ca35503c250b
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/154bdc1f09372d37e5bb3fe0d608ca35503c250b
+
+---
+diff --git a/ras-cxl-handler.c b/ras-cxl-handler.c
+index 6e5ddea..42664c9 100644
+--- a/ras-cxl-handler.c
++++ b/ras-cxl-handler.c
+@@ -737,7 +737,7 @@ int ras_cxl_generic_event_handler(struct trace_seq *s,
+ 		return -1;
+ 
+ 	ev.data = tep_get_field_raw(s, event, "data", record, &len, 1);
+-	if (!ev.data)
++	if (!ev.data || len < CXL_EVENT_RECORD_DATA_LENGTH)
+ 		return -1;
+ 	i = 0;
+ 	buf = ev.data;

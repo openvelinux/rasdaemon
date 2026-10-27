@@ -1,0 +1,46 @@
+From: Bastien Curutchet <bastien.curutchet@bootlin.com>
+Date: Tue, 28 Oct 2025 13:58:57 +0100
+Subject: [PATCH] rasdaemon: ras-events: Fix event's file endianness
+
+tep_set_file_bigendian() is never called so for big-endian hosts, the
+libtraceevents thinks it's handling a little-endian file on a big-endian
+architecture and swap the bytes when accessing 16-bits or 32-bits words.
+It leads to tep_print_event failing because the event ID isn't
+recognized.
+
+Call tep_set_file_bigendian() before tep_print_event() to make the
+libtraceevent aware of the file's endianness.
+Use the ENDIAN macro to state the endianness as this macro is not used
+elsewhere.
+
+Signed-off-by: Bastien Curutchet <bastien.curutchet@bootlin.com>
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Origin: upstream, https://github.com/mchehab/rasdaemon/commit/6f043164e4c813342d4862e803d6326d828fc305
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/6f043164e4c813342d4862e803d6326d828fc305
+
+---
+diff --git a/ras-events.c b/ras-events.c
+index 8325b6a..b46bed3 100644
+--- a/ras-events.c
++++ b/ras-events.c
+@@ -46,9 +46,9 @@
+ 
+ /* Test for a little-endian machine */
+ #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+-	#define ENDIAN KBUFFER_ENDIAN_LITTLE
++	#define ENDIAN TEP_LITTLE_ENDIAN
+ #else
+-	#define ENDIAN KBUFFER_ENDIAN_BIG
++	#define ENDIAN TEP_BIG_ENDIAN
+ #endif
+ 
+ char *choices_disable;
+@@ -412,6 +412,7 @@ static void parse_ras_data(struct pthread_data *pdata, struct kbuffer *kbuf,
+ 
+ 	/* TODO - logging */
+ 	trace_seq_init(&s);
++	tep_set_file_bigendian(pdata->ras->pevent, ENDIAN);
+ 	tep_print_event(pdata->ras->pevent, &s, &record,
+ 			"%16s-%-5d [%03d] %s %6.1000d %s %s",
+ 			TEP_PRINT_COMM, TEP_PRINT_PID, TEP_PRINT_CPU,

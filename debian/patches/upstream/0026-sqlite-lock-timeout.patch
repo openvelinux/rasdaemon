@@ -1,0 +1,43 @@
+From: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+Date: Sun, 6 Sep 2026 01:10:10 +0000
+Subject: [PATCH] sqlite3: add a busy timeout to reduce contention
+
+While error injection tests, it was noticed that sometimes
+SQLite was returning errors due to database locks. Use
+sqlite3_busy_timeout() to setup a timeout to allow it to
+not bail out imediately.
+
+The timeout value was set based on experimental tests on a
+fast desktop machine: 50ms was not enough, 100ms worked.
+
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: Ports the 100 ms timeout to the legacy
+ras_mc_event_opendb() path. The post-reorganization SQLite unit test is not
+applicable to this tree.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/e6994aefe06d73ab4b4aa21af6c8f9922e9a7e9f
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/e6994aefe06d73ab4b4aa21af6c8f9922e9a7e9f
+
+---
+diff --git a/ras-record.c b/ras-record.c
+--- a/ras-record.c
++++ b/ras-record.c
+@@ -24,6 +24,8 @@
+  */
+ 
+ /* #define DEBUG_SQL 1 */
++
++#define DB_LOCK_TIMEOUT 100 /* milliseconds */
+ 
+ #define SQLITE_RAS_DB RASSTATEDIR "/" RAS_DB_FNAME
+ 
+@@ -1388,6 +1390,8 @@
+ 		if (rc == SQLITE_BUSY)
+ 			usleep(10000);
+ 	} while (rc == SQLITE_BUSY);
++	if (rc == SQLITE_OK)
++		rc = sqlite3_busy_timeout(db, DB_LOCK_TIMEOUT);
+ 
+ 	if (rc != SQLITE_OK) {
+ 		log(TERM, LOG_ERR,

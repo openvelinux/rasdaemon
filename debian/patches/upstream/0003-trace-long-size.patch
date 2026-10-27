@@ -1,0 +1,41 @@
+From: Bastien Curutchet <bastien.curutchet@bootlin.com>
+Date: Tue, 28 Oct 2025 14:05:05 +0100
+Subject: [PATCH] rasdaemon: ras-events: Don't hardcode long size
+
+The long's size is hardcoded to 64 bits. It prevents the event parsing to
+work on 32-bits architecture.
+
+Use the KBUFFER_LSIZE_SAME_AS_HOST to set the long's size so
+libtraceevent will automatically select the relevant size.
+Also use KBUFFER_ENDIAN_SAME_AS_HOST to set the endianness for
+consistency.
+
+Signed-off-by: Bastien Curutchet <bastien.curutchet@bootlin.com>
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Origin: upstream, https://github.com/mchehab/rasdaemon/commit/bb5c1098fe735f8eeeaaa4671ee49bd79630f75e
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/bb5c1098fe735f8eeeaaa4671ee49bd79630f75e
+
+---
+diff --git a/ras-events.c b/ras-events.c
+index 3522537..8325b6a 100644
+--- a/ras-events.c
++++ b/ras-events.c
+@@ -492,7 +492,7 @@ static int read_ras_event_all_cpus(struct pthread_data *pdata,
+ 		return -ENOMEM;
+ 	}
+ 
+-	kbuf = kbuffer_alloc(KBUFFER_LSIZE_8, ENDIAN);
++	kbuf = kbuffer_alloc(KBUFFER_LSIZE_SAME_AS_HOST, KBUFFER_ENDIAN_SAME_AS_HOST);
+ 	if (!kbuf) {
+ 		log(TERM, LOG_ERR, "Can't allocate kbuf\n");
+ 		free(page);
+@@ -699,7 +699,7 @@ static void *handle_ras_events_cpu(void *priv)
+ 		return NULL;
+ 	}
+ 
+-	kbuf = kbuffer_alloc(KBUFFER_LSIZE_8, ENDIAN);
++	kbuf = kbuffer_alloc(KBUFFER_LSIZE_SAME_AS_HOST, KBUFFER_ENDIAN_SAME_AS_HOST);
+ 	if (!kbuf) {
+ 		log(TERM, LOG_ERR, "Can't allocate kbuf");
+ 		free(page);

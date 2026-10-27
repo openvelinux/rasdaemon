@@ -1,0 +1,27 @@
+From: Phineas Su <pohaosu@google.com>
+Date: Wed, 13 May 2026 04:41:29 +0000
+Subject: [PATCH] Fix unsafe strcpy in non-standard-nvidia.c
+
+Replace unsafe strcpy with safe strscpy to copy "unknown" to
+timestamp.
+
+Signed-off-by: Phineas Su <pohaosu@google.com>
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Origin: upstream, https://github.com/mchehab/rasdaemon/commit/967aa50ea4e78b6186b8d8aef94b70d48e1cff77
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/967aa50ea4e78b6186b8d8aef94b70d48e1cff77
+
+---
+diff --git a/non-standard-nvidia.c b/non-standard-nvidia.c
+index 7eb77f8..0d47f58 100644
+--- a/non-standard-nvidia.c
++++ b/non-standard-nvidia.c
+@@ -145,7 +145,7 @@ static int nvidia_ns_decode(struct ras_events *ras,
+ 		strftime(timestamp, sizeof(timestamp),
+ 			 "%Y-%m-%d %H:%M:%S %z", tm);
+ 	else
+-		strcpy(timestamp, "unknown");
++		strscpy(timestamp, "unknown", sizeof(timestamp));
+ 
+ 	/* Decode the CPER section for display */
+ 	decode_nvidia_cper_sec(ev_decoder, s, err, event->length);

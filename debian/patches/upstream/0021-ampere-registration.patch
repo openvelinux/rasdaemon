@@ -1,0 +1,28 @@
+From: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+Date: Tue, 25 Aug 2026 21:58:17 +0000
+Subject: [PATCH] rasdaemon: add unittests for rasdaemon features
+
+Add functionality tests for each rasdaemon feature
+
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: canonical Ampere UUID registration
+hunk only; unrelated upstream tests are excluded.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/41532452860dcd69c96e4d6bdaa4b2f4a2f4c820
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/41532452860dcd69c96e4d6bdaa4b2f4a2f4c820
+
+---
+diff --git a/non-standard-ampere.c b/non-standard-ampere.c
+index 328f281..e513037 100644
+--- a/non-standard-ampere.c
++++ b/non-standard-ampere.c
+@@ -1097,7 +1097,7 @@ static int decode_amp_oem_type_error(struct ras_events *ras,
+ 
+ struct ras_ns_ev_decoder amp_ns_oem_decoder[] = {
+ 	{
+-		.sec_type = "e8ed898ddf1643cc8ecc54f060ef157f",
++		.sec_type = "e8ed898d-df16-43cc-8ecc-54f060ef157f",
+ 		.decode = decode_amp_oem_type_error,
+ 	},
+ };

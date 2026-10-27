@@ -1,0 +1,37 @@
+From: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+Date: Tue, 25 Aug 2026 17:13:03 +0000
+Subject: [PATCH] rasdaemon: fix several security issues
+
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: Common payload raw-length validation only, adapted for
+the legacy unsigned length. Keep the original decoder return and generic
+raw-record storage behavior.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/154bdc1f09372d37e5bb3fe0d608ca35503c250b
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/154bdc1f09372d37e5bb3fe0d608ca35503c250b
+
+---
+diff --git a/ras-non-standard-handler.c b/ras-non-standard-handler.c
+--- a/ras-non-standard-handler.c
++++ b/ras-non-standard-handler.c
+@@ -162,7 +162,7 @@
+ 				   struct tep_record *record,
+ 				   struct tep_event *event, void *context)
+ {
+-	int len, i, line_count;
++	int len, raw_len, i, line_count;
+ 	unsigned long long val;
+ 	struct ras_events *ras = context;
+ 	time_t now;
+@@ -231,8 +231,8 @@
+ 	ev.length = val;
+ 	trace_seq_printf(s, " length: %d", ev.length);
+ 
+-	ev.error = tep_get_field_raw(s, event, "buf", record, &len, 1);
+-	if (!ev.error)
++	ev.error = tep_get_field_raw(s, event, "buf", record, &raw_len, 1);
++	if (!ev.error || raw_len < 0 || ev.length > (unsigned int)raw_len)
+ 		return -1;
+ 
+ 	if (!find_ns_ev_decoder(ev.sec_type, &ns_ev_decoder)) {

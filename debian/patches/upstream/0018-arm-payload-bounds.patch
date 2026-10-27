@@ -1,0 +1,44 @@
+From: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+Date: Tue, 25 Aug 2026 17:13:03 +0000
+Subject: [PATCH] rasdaemon: fix several security issues
+
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Backport adaptation: ARM PEI/CTX/OEM raw-length checks
+only; unsigned length checks adapted to the old structures.
+
+Origin: backport, https://github.com/mchehab/rasdaemon/commit/154bdc1f09372d37e5bb3fe0d608ca35503c250b
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/154bdc1f09372d37e5bb3fe0d608ca35503c250b
+
+---
+diff --git a/ras-arm-handler.c b/ras-arm-handler.c
+index db29327..c0a2ea9 100644
+--- a/ras-arm-handler.c
++++ b/ras-arm-handler.c
+@@ -550,6 +550,8 @@ int ras_arm_event_handler(struct trace_seq *s,
+ 				return -1;
+ 			legacy_patch = true;
+ 		}
++		if (len < 0 || ev.pei_len > (unsigned int)len)
++			return -1;
+ 		display_raw_data(s, ev.pei_error, ev.pei_len);
+ 
+ 		parse_arm_processor_err_info(s, &ev);
+@@ -566,6 +568,8 @@ int ras_arm_event_handler(struct trace_seq *s,
+ 			ev.ctx_error = tep_get_field_raw(s, event, "buf1", record, &len, 1);
+ 		if (!ev.ctx_error)
+ 			return -1;
++		if (len < 0 || ev.ctx_len > (unsigned int)len)
++			return -1;
+ 		display_raw_data(s, ev.ctx_error, ev.ctx_len);
+ 
+ 		if (tep_get_field_val(s, event, "oem_len", record, &val, 1) < 0)
+@@ -580,6 +584,8 @@ int ras_arm_event_handler(struct trace_seq *s,
+ 			ev.vsei_error = tep_get_field_raw(s, event, "buf2", record, &len, 1);
+ 		if (!ev.vsei_error)
+ 			return -1;
++		if (len < 0 || ev.oem_len > (unsigned int)len)
++			return -1;
+ 
+ #ifdef HAVE_AMP_NS_DECODE
+ 		//decode ampere specific error

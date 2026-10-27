@@ -1,0 +1,36 @@
+From: Thomas Renninger <trenn@suse.de>
+Date: Wed, 23 Apr 2025 16:40:43 +0200
+Subject: [PATCH] ras-events: fix buffer overflow in add_event_handler read
+
+If the first read in ras-events.c:862 is successful, it will be tried
+to read more out of the fd, without re-allocating more memory.
+
+Signed-off-by: Thomas Renninger <trenn@suse.de>
+Signed-off-by: Mauro Carvalho Chehab <mchehab+huawei@kernel.org>
+
+Origin: upstream, https://github.com/mchehab/rasdaemon/commit/e79b48c555c600d8a20b33ea504720626f207f18
+Applied-Upstream: https://github.com/mchehab/rasdaemon/commit/e79b48c555c600d8a20b33ea504720626f207f18
+
+---
+diff --git a/ras-events.c b/ras-events.c
+index 6692a31..c7ee801 100644
+--- a/ras-events.c
++++ b/ras-events.c
+@@ -859,6 +859,17 @@ static int add_event_handler(struct ras_events *ras, struct tep_handle *pevent,
+ 	}
+ 
+ 	do {
++		if (size > 0) {
++			page = realloc(page, page_size + size);
++                        if (!page) {
++				rc = -errno;
++				log(TERM, LOG_ERR,
++				    "Can't reallocate page to read %s:%s"
++				    " format\n", group, event);
++				close(fd);
++				return rc;
++                        }
++                }
+ 		rc = read(fd, page + size, page_size);
+ 		if (rc < 0) {
+ 			log(TERM, LOG_ERR, "Can't get arch page size\n");
