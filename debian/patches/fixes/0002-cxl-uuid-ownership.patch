@@ -1,0 +1,117 @@
+From: liubing.byron <liubing.byron@bytedance.com>
+Date: Tue, 27 Oct 2026 08:28:40 +0800
+Subject: [PATCH] ras-cxl: preserve distinct binary UUIDs in CXL events
+
+The poison trace field contains 16 UUID bytes, not a C string. Format it
+before logging or storage. Reject present binary UUID fields shorter or
+longer than 16 bytes. General Media and DRAM handlers must retain
+the common-header UUID before formatting the region UUID: the formatter
+reuses its output buffer within one handler call. Keep the formatter buffer
+per thread for the legacy per-CPU-thread fallback, and bind the stack copy
+with SQLITE_TRANSIENT. No event structure, trace ABI or database schema
+changes are required.
+
+This backport repairs the affected 0.8.3 handlers. For current upstream,
+use a caller-owned UUID formatter API and update all ras_uuid_str() callers
+in a separate change.
+
+Forwarded: no
+
+---
+diff --git a/ras-cxl-handler.c b/ras-cxl-handler.c
+--- a/ras-cxl-handler.c
++++ b/ras-cxl-handler.c
+@@ -72,13 +72,14 @@ static int decode_cxl_event_flags(struct
+ 
+ static char *uuid_be(const char *uu)
+ {
+-	static char uuid[sizeof("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")];
++	static _Thread_local char uuid[sizeof("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")];
+ 	char *p = uuid;
+ 	int i;
+ 	static const unsigned char be[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+ 
+ 	for (i = 0; i < 16; i++) {
+-		p += snprintf(p, sizeof(uuid), "%.2x", (unsigned char)uu[be[i]]);
++		p += snprintf(p, sizeof(uuid) - (p - uuid), "%.2x",
++			      (unsigned char)uu[be[i]]);
+ 		switch (i) {
+ 		case 3:
+ 		case 5:
+@@ -184,8 +185,9 @@ int ras_cxl_poison_event_handler(struct
+ 
+ 	ev.uuid = tep_get_field_raw(s, event, "uuid",
+ 				    record, &len, 1);
+-	if (!ev.uuid)
++	if (!ev.uuid || len != 16)
+ 		return -1;
++	ev.uuid = uuid_be(ev.uuid);
+ 	if (trace_seq_printf(s, "region_uuid:%s ", ev.uuid) <= 0)
+ 		return -1;
+ 
+@@ -673,7 +675,7 @@ static int handle_ras_cxl_common_hdr(str
+ 	hdr->hdr_uuid = tep_get_field_raw(s, event, "hdr_uuid", record, &len, 1);
+-	if (!hdr->hdr_uuid)
++	if (!hdr->hdr_uuid || len != 16)
+ 		return -1;
+ 	hdr->hdr_uuid = uuid_be(hdr->hdr_uuid);
+ 	if (trace_seq_printf(s, "hdr_uuid:%s ", hdr->hdr_uuid) <= 0)
+ 		return -1;
+
+@@ -849,10 +851,13 @@ int ras_cxl_general_media_event_handler(
+ 	unsigned long long val;
+ 	struct ras_events *ras = context;
+ 	struct ras_cxl_general_media_event ev;
++	char hdr_uuid[sizeof("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")];
+ 
+ 	memset(&ev, 0, sizeof(ev));
+ 	if (handle_ras_cxl_common_hdr(s, record, event, context, &ev.hdr) < 0)
+ 		return -1;
++	memcpy(hdr_uuid, ev.hdr.hdr_uuid, sizeof(hdr_uuid));
++	ev.hdr.hdr_uuid = hdr_uuid;
+ 
+ 	if (tep_get_field_val(s, event, "dpa", record, &val, 1) < 0)
+ 		return -1;
+@@ -923,7 +928,7 @@ int ras_cxl_general_media_event_handler(
+ 	ev.region_uuid = tep_get_field_raw(s, event, "region_uuid",
+ 					   record, &len, 1);
+-	if (!ev.region_uuid)
++	if (!ev.region_uuid || len != 16)
+ 		return -1;
+ 	ev.region_uuid = uuid_be(ev.region_uuid);
+ 	if (trace_seq_printf(s, "region_uuid:%s ", ev.region_uuid) <= 0)
+ 		return -1;
+@@ -1047,10 +1052,13 @@ int ras_cxl_dram_event_handler(struct tr
+ 	unsigned long long val;
+ 	struct ras_events *ras = context;
+ 	struct ras_cxl_dram_event ev;
++	char hdr_uuid[sizeof("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")];
+ 
+ 	memset(&ev, 0, sizeof(ev));
+ 	if (handle_ras_cxl_common_hdr(s, record, event, context, &ev.hdr) < 0)
+ 		return -1;
++	memcpy(hdr_uuid, ev.hdr.hdr_uuid, sizeof(hdr_uuid));
++	ev.hdr.hdr_uuid = hdr_uuid;
+ 
+ 	if (tep_get_field_val(s, event, "dpa", record, &val, 1) < 0)
+ 		return -1;
+@@ -1124,5 +1132,7 @@ int ras_cxl_dram_event_handler(struct tr
+ 	ev.region_uuid = tep_get_field_raw(s, event, "region_uuid", record, &len, 1);
+ 	if (ev.region_uuid) {
++		if (len != 16)
++			return -1;
+ 		ev.region_uuid = uuid_be(ev.region_uuid);
+ 		trace_seq_printf(s, "region_uuid:%s ", ev.region_uuid);
+ 	}
+diff --git a/ras-record.c b/ras-record.c
+--- a/ras-record.c
++++ b/ras-record.c
+@@ -792,7 +792,7 @@ static int ras_store_cxl_common_hdr(sqli
+ 	sqlite3_bind_text(stmt, idx++, hdr->host, -1, NULL);
+ 	sqlite3_bind_int64(stmt, idx++, hdr->serial);
+ 	sqlite3_bind_text(stmt, idx++, hdr->log_type, -1, NULL);
+-	sqlite3_bind_text(stmt, idx++, hdr->hdr_uuid, -1, NULL);
++	sqlite3_bind_text(stmt, idx++, hdr->hdr_uuid, -1, SQLITE_TRANSIENT);
+ 	sqlite3_bind_int(stmt, idx++, hdr->hdr_flags);
+ 	sqlite3_bind_int(stmt, idx++, hdr->hdr_handle);
+ 	sqlite3_bind_int(stmt, idx++, hdr->hdr_related_handle);
