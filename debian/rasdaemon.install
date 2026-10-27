@@ -1,4 +1,4 @@
 #!/usr/bin/dh-exec
-misc/rasdaemon.service	/usr/lib/systemd/system
-misc/ras-mc-ctl.service	/usr/lib/systemd/system
+misc/rasdaemon.service	${SYSTEMD_UNIT_DIR}
+misc/ras-mc-ctl.service	${SYSTEMD_UNIT_DIR}
 misc/rasdaemon.env => /etc/default/rasdaemon
