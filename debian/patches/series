@@ -26,3 +26,4 @@ upstream/0025-sqlite-result-checks.patch
 upstream/0026-sqlite-lock-timeout.patch
 upstream/0027-cxl-dram-optional-fields.patch
 upstream/0028-failed-runtime-status.patch
+fixes/0001-cxl-optional-fields.patch

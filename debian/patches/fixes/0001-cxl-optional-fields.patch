@@ -1,0 +1,132 @@
+From: liubing.byron <liubing.byron@bytedance.com>
+Date: Tue, 27 Oct 2026 08:28:40 +0800
+Subject: [PATCH] ras-cxl: tolerate absent common, general-media and module extensions
+
+Problem:
+Common, General Media and Memory Module parsers reject valid older formats
+when optional later CXL fields are absent.
+
+Trigger and observable effect:
+The running trace format lacks subtype fields, MMER validity/component
+fields, or a flagged maintenance/threshold extension.
+
+Change and scope:
+Check field existence before reading optional extensions and leave absent
+values initialized. Keep mandatory fields and handler interfaces.
+
+Validation and limits:
+Older-format and field-reorder replay checks cover the selected consumers;
+no malformed-layout or physical-fault acceptance is implied.
+
+Upstream status and removal condition:
+A common/media optional-extension draft is prepared for current upstream.
+DRAM is already covered by the separate accepted upstream patch.
+
+Forwarded: no
+
+---
+diff --git a/ras-cxl-handler.c b/ras-cxl-handler.c
+--- a/ras-cxl-handler.c
++++ b/ras-cxl-handler.c
+@@ -714,7 +714,8 @@
+ 	if (trace_seq_printf(s, "hdr_maint_op_class:%u ", hdr->hdr_maint_op_class) <= 0)
+ 		return -1;
+ 
+-	if (hdr->hdr_flags & CXL_EVENT_RECORD_FLAG_MAINT_OP_SUB_CLASS_VALID) {
++	if ((hdr->hdr_flags & CXL_EVENT_RECORD_FLAG_MAINT_OP_SUB_CLASS_VALID) &&
++	    tep_find_field(event, "hdr_maint_op_sub_class")) {
+ 		if (tep_get_field_val(s,  event, "hdr_maint_op_sub_class", record, &val, 1) < 0)
+ 			return -1;
+ 		hdr->hdr_maint_op_sub_class = val;
+@@ -884,14 +885,16 @@
+ 					      ARRAY_SIZE(cxl_gmer_mem_event_type), ev.type)) <= 0)
+ 		return -1;
+ 
+-	if (tep_get_field_val(s,  event, "sub_type", record, &val, 1) < 0)
+-		return -1;
+-	ev.sub_type = val;
+-	if (trace_seq_printf(s, "memory_event_sub_type:%s ",
+-			     get_cxl_type_str(cxl_mem_event_sub_type,
+-					      ARRAY_SIZE(cxl_mem_event_sub_type),
+-					      ev.sub_type)) <= 0)
+-		return -1;
++	if (tep_find_field(event, "sub_type")) {
++		if (tep_get_field_val(s,  event, "sub_type", record, &val, 1) < 0)
++			return -1;
++		ev.sub_type = val;
++		if (trace_seq_printf(s, "memory_event_sub_type:%s ",
++				     get_cxl_type_str(cxl_mem_event_sub_type,
++						      ARRAY_SIZE(cxl_mem_event_sub_type),
++						      ev.sub_type)) <= 0)
++			return -1;
++	}
+ 
+ 	if (tep_get_field_val(s,  event, "transaction_type", record, &val, 1) < 0)
+ 		return -1;
+@@ -974,7 +977,8 @@
+ 		}
+ 	}
+ 
+-	if (ev.descriptor & CXL_GMER_EVT_DESC_THRESHOLD_EVENT) {
++	if ((ev.descriptor & CXL_GMER_EVT_DESC_THRESHOLD_EVENT) &&
++	    tep_find_field(event, "cme_threshold_ev_flags")) {
+ 		if (tep_get_field_val(s,  event, "cme_threshold_ev_flags", record, &val, 1) < 0)
+ 			return -1;
+ 		ev.cme_threshold_ev_flags = val;
+@@ -984,7 +988,10 @@
+ 					   cxl_cme_threshold_ev_flags,
+ 					   ARRAY_SIZE(cxl_cme_threshold_ev_flags)) < 0)
+ 			return -1;
+-
++	}
++
++	if ((ev.descriptor & CXL_GMER_EVT_DESC_THRESHOLD_EVENT) &&
++	    tep_find_field(event, "cme_count")) {
+ 		if (tep_get_field_val(s,  event, "cme_count", record, &val, 1) < 0)
+ 			return -1;
+ 		ev.cme_count = val;
+@@ -1339,14 +1346,16 @@
+ 					      ev.event_type)) <= 0)
+ 		return -1;
+ 
+-	if (tep_get_field_val(s, event, "event_sub_type", record, &val, 1) < 0)
+-		return -1;
+-	ev.event_sub_type = val;
+-	if (trace_seq_printf(s, "event_sub_type:%s ",
+-			     get_cxl_type_str(cxl_dev_evt_sub_type,
+-					      ARRAY_SIZE(cxl_dev_evt_sub_type),
+-					      ev.event_sub_type)) <= 0)
+-		return -1;
++	if (tep_find_field(event, "event_sub_type")) {
++		if (tep_get_field_val(s, event, "event_sub_type", record, &val, 1) < 0)
++			return -1;
++		ev.event_sub_type = val;
++		if (trace_seq_printf(s, "event_sub_type:%s ",
++				     get_cxl_type_str(cxl_dev_evt_sub_type,
++						      ARRAY_SIZE(cxl_dev_evt_sub_type),
++						      ev.event_sub_type)) <= 0)
++			return -1;
++	}
+ 
+ 	if (tep_get_field_val(s, event, "health_status", record, &val, 1) < 0)
+ 		return -1;
+@@ -1420,11 +1429,14 @@
+ 	if (trace_seq_printf(s, "cor_per_err_cnt:%u ", ev.cor_per_err_cnt) <= 0)
+ 		return -1;
+ 
+-	if (tep_get_field_val(s,  event, "validity_flags", record, &val, 1) < 0)
+-		return -1;
+-	ev.validity_flags = val;
+-
+-	if (ev.validity_flags & CXL_MMER_VALID_COMPONENT_ID) {
++	if (tep_find_field(event, "validity_flags")) {
++		if (tep_get_field_val(s,  event, "validity_flags", record, &val, 1) < 0)
++			return -1;
++		ev.validity_flags = val;
++	}
++
++	if ((ev.validity_flags & CXL_MMER_VALID_COMPONENT_ID) &&
++	    tep_find_field(event, "comp_id")) {
+ 		ev.comp_id = tep_get_field_raw(s, event, "comp_id", record, &len, 1);
+ 		if (!ev.comp_id)
+ 			return -1;
