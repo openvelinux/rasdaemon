@@ -32,3 +32,4 @@ fixes/0003-trace-page-size.patch
 fixes/0004-cxl-query-output.patch
 fixes/0005-reset-stale-trace-subscriptions.patch
 build/0001-drop-generated-config.patch
+release/0001-package-version.patch
