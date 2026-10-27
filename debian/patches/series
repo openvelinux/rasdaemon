@@ -30,3 +30,4 @@ fixes/0001-cxl-optional-fields.patch
 fixes/0002-cxl-uuid-ownership.patch
 fixes/0003-trace-page-size.patch
 fixes/0004-cxl-query-output.patch
+fixes/0005-reset-stale-trace-subscriptions.patch
