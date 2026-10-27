@@ -1,0 +1,50 @@
+From: liubing.byron <liubing.byron@bytedance.com>
+Date: Tue, 27 Oct 2026 08:28:40 +0800
+Subject: [PATCH] ras-mc-ctl: report CXL Header Logs as complete dwords
+
+Problem:
+The legacy Perl query treats Header Log bytes as 32-bit words and prints an
+incomplete, misleading representation.
+
+Trigger and observable effect:
+ras-mc-ctl --errors displays an existing CXL AER UE header_log BLOB.
+
+Change and scope:
+Decode complete big-endian dwords with unpack N* and keep the current Perl
+CLI/DB layout. No removed port query is reintroduced.
+
+Validation and limits:
+A byte sequence 12 34 56 78 must display as one word 12345678; full Header
+Log output follows the daemon BLOB convention.
+
+Upstream status and removal condition:
+Current Python upstream already has dword decoding. Maintain this legacy
+CLI correction until a verified CLI upgrade replaces it.
+
+Forwarded: no
+
+---
+diff --git a/util/ras-mc-ctl.in b/util/ras-mc-ctl.in
+--- a/util/ras-mc-ctl.in
++++ b/util/ras-mc-ctl.in
+@@ -2042,8 +2042,6 @@ sub errors
+     # CXL errors
+     if ($has_cxl == 1) {
+ 	# CXL AER uncorrectable errors
+-	use constant SZ_512 => 0x200;
+-	use constant CXL_HEADERLOG_SIZE_U32 => SZ_512/32;
+ 	$query = "select id, timestamp, memdev, host, serial, error_status, first_error, header_log from cxl_aer_ue_event$conf{opt}{since} order by id";
+ 	$query_handle = $dbh->prepare($query);
+ 	$query_handle->execute();
+@@ -2062,10 +2060,7 @@ sub errors
+ 	    }
+ 	    if (defined $header_log && length $header_log) {
+ 		$out .= sprintf "header_log:\n";
+-		my @bytes = unpack "C*", $header_log;
+-		for (my $i = 0; $i < CXL_HEADERLOG_SIZE_U32; $i++) {
+-		    $out .= sprintf "%08x ", $bytes[$i];
+-		}
++		$out .= join(" ", map { sprintf "%08x", $_ } unpack("N*", $header_log));
+ 	    }
+ 	    $out .= "\n";
+ 	}
