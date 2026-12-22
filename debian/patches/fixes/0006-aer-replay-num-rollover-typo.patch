@@ -1,0 +1,37 @@
+Subject: [PATCH] ras-aer-handler: fix "REPLAY_NUM Rollover" spelling
+
+Bit 8 of the PCI Express Correctable Error Status register is the
+"Replay Number Rollover" counter (kernel AER driver: REPLAY_NUM
+ROLLOVER). The existing "RELAY_NUM Rollover" string is a typo and
+shows up verbatim in decoded AER events and SEL logs.
+
+Fix the correctable-error string in ras-aer-handler.c and the
+matching comment in unified-sel.c.
+
+Forwarded: no
+
+---
+diff --git a/ras-aer-handler.c b/ras-aer-handler.c
+--- a/ras-aer-handler.c
++++ b/ras-aer-handler.c
+@@ -23,7 +23,7 @@ static const char *aer_cor_errors[32] = {
+ 	[0]  = "Receiver Error",
+ 	[6]  = "Bad TLP",
+ 	[7]  = "Bad DLLP",
+-	[8]  = "RELAY_NUM Rollover",
++	[8]  = "REPLAY_NUM Rollover",
+ 	[12] = "Replay Timer Timeout",
+ 	[13] = "Advisory Non-Fatal",
+ 	[14] = "Corrected Internal Error",
+diff --git a/unified-sel.c b/unified-sel.c
+--- a/unified-sel.c
++++ b/unified-sel.c
+@@ -18,7 +18,7 @@ static const char *cor_error_ids[32] = {
+ 	[0]  = "0x00", /* Receiver Error */
+ 	[6]  = "0x01", /* Bad TLP */
+ 	[7]  = "0x02", /* Bad DLLP */
+-	[8]  = "0x04", /* RELAY_NUM Rollover */
++	[8]  = "0x04", /* REPLAY_NUM Rollover */
+ 	[12] = "0x03", /* Replay Timer Timeout */
+ 	[13] = "0x05", /* Advisory Non-Fatal */
+ 	[14] = "0x06", /* Corrected Internal */
