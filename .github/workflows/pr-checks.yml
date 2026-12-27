@@ -10,9 +10,19 @@ permissions:
   contents: read
 
 jobs:
-  debian-amd64:
-    name: debian-amd64
-    runs-on: ubuntu-24.04
+  debian:
+    name: debian-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       # Organization policy permits only organization-owned actions.
@@ -32,13 +42,19 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Build and smoke-test Debian packages
         shell: bash
+        env:
+          DEBIAN_ARCH: ${{ matrix.arch }}
+          NATIVE_MACHINE: ${{ matrix.machine }}
         run: |
           set -euo pipefail
+          actual_machine=$(uname -m)
+          printf 'Native runner: %s; Debian target: %s\n' "$actual_machine" "$DEBIAN_ARCH"
+          test "$actual_machine" = "$NATIVE_MACHINE"
           git log -1 --format='Building %H (parents: %P)'
-          git archive HEAD | docker run --rm -i --platform linux/amd64 \
+          git archive HEAD | docker run --rm -i --platform "linux/$DEBIAN_ARCH" --env DEBIAN_ARCH \
             debian:bookworm-slim bash -euo pipefail -c '
               mkdir -p /build/src
               tar -xf - -C /build/src
               cd /build/src
-              bash ci/debian-amd64.sh
+              bash ci/debian-build.sh
             '
