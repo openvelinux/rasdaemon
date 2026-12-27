@@ -15,10 +15,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Check out the merge result
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          persist-credentials: false
+      # Organization policy permits only organization-owned actions.
+      # This public repository can be fetched without a token or an action.
+      - name: Check out the event commit without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && ! "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]; then
+            printf 'Expected a PR test merge ref, got %s\n' "$GITHUB_REF" >&2
+            exit 1
+          fi
+          git init -q .
+          git -c credential.helper= fetch --no-tags --depth=1 \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Build and smoke-test Debian packages
         shell: bash
         run: |
