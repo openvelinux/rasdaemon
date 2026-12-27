@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [master]
+    branches: [ci/verify-rasdaemon-quilt-negative]
 
 permissions:
   contents: read
