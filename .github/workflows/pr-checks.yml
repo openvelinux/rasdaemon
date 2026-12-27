@@ -1,0 +1,33 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  debian-amd64:
+    name: debian-amd64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the merge result
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Build and smoke-test Debian packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          git log -1 --format='Building %H (parents: %P)'
+          git archive HEAD | docker run --rm -i --platform linux/amd64 \
+            debian:bookworm-slim bash -euo pipefail -c '
+              mkdir -p /build/src
+              tar -xf - -C /build/src
+              cd /build/src
+              bash ci/debian-amd64.sh
+            '
