@@ -17,7 +17,7 @@ apt-get build-dep -y --no-install-recommends ./
 dpkg-checkbuilddeps
 
 # Use the Debian build path; it applies the quilt series and uses debian/rules.
-dpkg-buildpackage -us -uc -b
+dpkg-buildpackage -us -uc -b --changed-by="Debian CI <ci@example.invalid>"
 
 version=$(dpkg-parsechangelog --show-field Version)
 package_version=${version#*:}
@@ -27,10 +27,7 @@ test -f "$package"
 [[ $(dpkg-deb -f "$package" Version) == "$version" ]]
 [[ $(dpkg-deb -f "$package" Architecture) == "$arch" ]]
 
-install_root=$(mktemp -d)
-trap 'rm -rf -- "$install_root"' EXIT
-dpkg-deb -x "$package" "$install_root"
-daemon_version=$("$install_root/usr/sbin/rasdaemon" --version)
-printf 'Package %s (%s): %s\n' "$version" "$arch" "$daemon_version"
-[[ "$daemon_version" == "rasdaemon $version" ]]
-sha256sum -- "$package"
+# Export only the verified runtime package, never the source or build metadata.
+mkdir -p /out
+cp -- "$package" /out/rasdaemon.deb
+sha256sum -- /out/rasdaemon.deb

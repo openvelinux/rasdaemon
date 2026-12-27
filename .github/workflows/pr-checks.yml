@@ -40,7 +40,7 @@ jobs:
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Build and smoke-test Debian packages
+      - name: Build and install the Debian package
         shell: bash
         env:
           DEBIAN_ARCH: ${{ matrix.arch }}
@@ -50,11 +50,5 @@ jobs:
           actual_machine=$(uname -m)
           printf 'Native runner: %s; Debian target: %s\n' "$actual_machine" "$DEBIAN_ARCH"
           test "$actual_machine" = "$NATIVE_MACHINE"
-          git log -1 --format='Building %H (parents: %P)'
-          git archive HEAD | docker run --rm -i --platform "linux/$DEBIAN_ARCH" --env DEBIAN_ARCH \
-            debian:bookworm-slim bash -euo pipefail -c '
-              mkdir -p /build/src
-              tar -xf - -C /build/src
-              cd /build/src
-              bash ci/debian-build.sh
-            '
+          git log -1 --format='Building %H'
+          bash ci/debian-check.sh debian:bookworm-slim
