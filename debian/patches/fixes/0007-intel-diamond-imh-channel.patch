@@ -1,0 +1,95 @@
+Subject: rasdaemon: fix Diamond Rapids IMH channel mapping
+
+The Diamond Rapids MCCHAN decoder carried in upstream/0008 reported the
+memory channel as a trailing "channel: %d" field and derived both the
+IMH id and the channel number incorrectly:
+
+- the IMH id was taken from APIC-ID bit 2 instead of bit 3;
+- the channel was computed as bank - 19 + 8 * imh, which does not match
+  the per-IMH channel layout of the memory controller.
+
+Decode the IMH id from APIC-ID bit 3, map MCCHAN banks 19-26 to channels
+through imh0/imh1 lookup tables, resolve the channel before the bank
+switch, and report it in the MCCHAN message header ("IMH%d CHAN%d:"),
+falling back to "IMH%d MCCHAN:" when no channel was resolved.
+
+Output format change: the decoded line no longer carries a trailing
+"channel: N" field; the channel now appears in the "IMH<h> CHAN<c>:"
+message header. Consumers parsing the old "channel: N" text must be
+updated for the new format.
+
+Upstream PR #299 was still open at the time of packaging: this patch
+references it deliberately without an Applied-Upstream tag. Regression
+cases for both IMHs, all MCCHAN banks 19-26 and the non-memory fallback
+are carried in fixes/0008-diamond-imh-decode-test.patch.
+
+Origin: https://github.com/mchehab/rasdaemon/pull/299
+
+---
+diff --git a/mce-intel-diamond.c b/mce-intel-diamond.c
+index 910c84e..c3b5443 100644
+--- a/mce-intel-diamond.c
++++ b/mce-intel-diamond.c
+@@ -239,9 +239,17 @@ static struct field mcchan8[] = {
+ 	{}
+ };
+
++static const int imh0_channels[] = {
++	4, 6, 2, 0, 12, 14, 10, 8
++};
++
++static const int imh1_channels[] = {
++	15, 13, 11, 9, 7, 5, 3, 1
++};
++
+ static int diamond_imh(struct mce_event *e)
+ {
+-	return (e->apicid >> 2) & 1;
++	return (e->apicid >> 3) & 1;
+ }
+
+ static void diamond_imc_misc(struct mce_event *e)
+@@ -314,7 +322,10 @@ static void diamond_memerr_misc(struct mce_event *e, int *channel, int *dimm)
+ 	if (e->bank < 19 || e->bank > 26)
+ 		return;
+
+-	channel[0] = e->bank - 19 + 8 * diamond_imh(e);
++	if (diamond_imh(e))
++		channel[0] = imh1_channels[e->bank - 19];
++	else
++		channel[0] = imh0_channels[e->bank - 19];
+ }
+
+ void diamond_decode_model(enum cputype cputype, struct ras_events *ras, struct mce_event *e)
+@@ -323,6 +334,8 @@ void diamond_decode_model(enum cputype cputype, struct ras_events *ras, struct m
+ 	int channel = -1, dimm = -1;
+ 	int imh = diamond_imh(e);
+
++	diamond_memerr_misc(e, &channel, &dimm);
++
+ 	switch (e->bank) {
+ 	case 4:
+ 		mce_snprintf(e->error_msg, "CBB Punit: ");
+@@ -371,7 +384,10 @@ void diamond_decode_model(enum cputype cputype, struct ras_events *ras, struct m
+ 		}
+ 		break;
+ 	case 19 ... 26:
+-		mce_snprintf(e->error_msg, "IMH%d MCCHAN: ", imh);
++		if (channel != -1)
++			mce_snprintf(e->error_msg, "IMH%d CHAN%d: ", imh, channel);
++		else
++			mce_snprintf(e->error_msg, "IMH%d MCCHAN: ", imh);
+
+ 		f = EXTRACT(status, 16, 23);
+ 		switch (EXTRACT(status, 24, 31)) {
+@@ -398,10 +414,6 @@ void diamond_decode_model(enum cputype cputype, struct ras_events *ras, struct m
+ 		break;
+ 	}
+
+-	/* Parse the reported channel and DIMM. */
+-	diamond_memerr_misc(e, &channel, &dimm);
+-	if (channel != -1)
+-		mce_snprintf(e->error_msg, "channel: %d", channel);
+ 	if (dimm != -1)
+ 		mce_snprintf(e->error_msg, "dimm: %d", dimm);
+ }

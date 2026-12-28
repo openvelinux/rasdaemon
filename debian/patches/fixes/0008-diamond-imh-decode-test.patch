@@ -1,0 +1,140 @@
+Subject: rasdaemon: add Diamond Rapids IMH decode regression test
+
+Build-time offline regression test for the Diamond Rapids IMH channel
+mapping carried in fixes/0007, wired into the automake test harness
+(check_PROGRAMS/TESTS under WITH_MCE) so it compiles and runs on
+"make check" (dh_auto_test) against the patched sources.
+
+The case matrix mirrors the upstream rasdaemon PR #289 cmocka suite:
+MCCHAN banks 19-26 for both IMHs with realistic MCACOD values, the
+APIC-ID bit 2 regression case, the non-memory fallback, and a guard
+against the legacy "channel:" output format.
+
+No new build dependency: the harness is self-contained C compiled
+from the patched tree.
+
+Forwarded: no
+
+---
+diff --git a/Makefile.am b/Makefile.am
+index ac71531..49c7706 100644
+--- a/Makefile.am
++++ b/Makefile.am
+@@ -97,6 +97,13 @@ rasdaemon_CFLAGS = $(SQLITE3_CFLAGS) $(LIBTRACEEVENT_CFLAGS)
+ if WITH_MCE
+    rasdaemon_SOURCES += mce-intel-diamond.c
+    rasdaemon_SOURCES += mce-intel-granite.c
++
++# Build-time regression test for the Diamond Rapids IMH channel mapping
++# (fixes/0007); run by 'make check'.
++   check_PROGRAMS = diamond-imh-decode
++   TESTS = diamond-imh-decode
++   diamond_imh_decode_SOURCES = tests/diamond-imh-decode.c bitfield.c
++   diamond_imh_decode_CFLAGS = $(LIBTRACEEVENT_CFLAGS)
+ endif
+
+ include_HEADERS = config.h types.h ras-events.h ras-logger.h ras-mc-handler.h \
+diff --git a/tests/diamond-imh-decode.c b/tests/diamond-imh-decode.c
+new file mode 100644
+index 0000000..7d6e2c3
+--- /dev/null
++++ b/tests/diamond-imh-decode.c
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Offline regression test for the Diamond Rapids IMH channel mapping
++ * carried in debian/patches/fixes/0007-intel-diamond-imh-channel.patch.
++ *
++ * Added to the build tree by debian/patches/fixes/0008 (check_PROGRAMS
++ * in Makefile.am); compiled and run by "make check" against the patched
++ * sources. The case matrix mirrors the upstream rasdaemon PR #289
++ * cmocka suite: MCCHAN banks 19-26 for both IMHs, an APIC-ID bit 2
++ * regression case, the non-memory fallback, and a guard against the
++ * legacy "channel:" output format.
++ */
++
++#include <stdio.h>
++#include <string.h>
++
++#include "mce-intel-diamond.c"
++
++/* Memory read error (MCACOD 0x0090) and a non-memory MCACOD (0x0405). */
++static const uint64_t mem_ce   = 0x8c00004200800090ULL;
++static const uint64_t other_ce = 0x8c00004200800405ULL;
++
++static int failures;
++
++static void run_case(const char *name, uint8_t bank, uint32_t apicid,
++		     uint64_t status, const char *expect)
++{
++	struct ras_events ras = { 0 };
++	struct mce_event e = { 0 };
++	char *colon;
++
++	e.bank = bank;
++	e.apicid = apicid;
++	e.status = status;
++	diamond_decode_model(CPU_DIAMONDRAPIDS, &ras, &e);
++
++	colon = strchr(e.error_msg, ':');
++	if (!colon) {
++		printf("FAIL %s: no decoded label in \"%s\"\n",
++		       name, e.error_msg);
++		failures++;
++		return;
++	}
++	if (strstr(colon, "channel:")) {
++		printf("FAIL %s: legacy \"channel:\" field in \"%s\"\n",
++		       name, e.error_msg);
++		failures++;
++		return;
++	}
++	*colon = '\0';
++	while (colon > e.error_msg && colon[-1] == ' ')
++		*--colon = '\0';
++	if (strcmp(e.error_msg, expect)) {
++		printf("FAIL %s: got \"%s\", expected \"%s\"\n",
++		       name, e.error_msg, expect);
++		failures++;
++	} else {
++		printf("PASS %s: \"%s\"\n", name, e.error_msg);
++	}
++}
++
++int main(void)
++{
++	static const uint8_t banks[8] = { 19, 20, 21, 22, 23, 24, 25, 26 };
++	static const char *imh0_exp[8] = {
++		"IMH0 CHAN4", "IMH0 CHAN6", "IMH0 CHAN2", "IMH0 CHAN0",
++		"IMH0 CHAN12", "IMH0 CHAN14", "IMH0 CHAN10", "IMH0 CHAN8",
++	};
++	static const char *imh1_exp[8] = {
++		"IMH1 CHAN15", "IMH1 CHAN13", "IMH1 CHAN11", "IMH1 CHAN9",
++		"IMH1 CHAN7", "IMH1 CHAN5", "IMH1 CHAN3", "IMH1 CHAN1",
++	};
++	unsigned int i;
++
++	/*
++	 * x2APIC ID bit 3 selects the IMH: 0x80 and 0x68 are the APIC IDs
++	 * of CPUs that logged errors from IMH0 and IMH1. Only memory
++	 * errors get a resolved channel from the imh0/imh1 lookup tables.
++	 */
++	for (i = 0; i < 8; i++) {
++		run_case("imh0 mcchan", banks[i], 0x80, mem_ce, imh0_exp[i]);
++		run_case("imh1 mcchan", banks[i], 0x68, mem_ce, imh1_exp[i]);
++	}
++
++	/* APIC-ID bit 2 alone does not select IMH1. */
++	run_case("bit2 regression", 26, 0x04, mem_ce, "IMH0 CHAN8");
++
++	/* Non-memory errors keep the unresolved "IMH<h> MCCHAN" header. */
++	run_case("imh1 fallback", 22, 0x68, other_ce, "IMH1 MCCHAN");
++	run_case("imh0 fallback", 19, 0x00, 0x00, "IMH0 MCCHAN");
++
++	if (failures) {
++		printf("%d case(s) failed\n", failures);
++		return 1;
++	}
++	printf("all Diamond Rapids IMH decode cases passed\n");
++	return 0;
++}
