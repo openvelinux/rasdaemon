@@ -1,0 +1,54 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  debian:
+    name: debian-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      # Organization policy permits only organization-owned actions.
+      # This public repository can be fetched without a token or an action.
+      - name: Check out the event commit without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && ! "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]; then
+            printf 'Expected a PR test merge ref, got %s\n' "$GITHUB_REF" >&2
+            exit 1
+          fi
+          git init -q .
+          git -c credential.helper= fetch --no-tags --depth=1 \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Build and install the Debian package
+        shell: bash
+        env:
+          DEBIAN_ARCH: ${{ matrix.arch }}
+          NATIVE_MACHINE: ${{ matrix.machine }}
+        run: |
+          set -euo pipefail
+          actual_machine=$(uname -m)
+          printf 'Native runner: %s; Debian target: %s\n' "$actual_machine" "$DEBIAN_ARCH"
+          test "$actual_machine" = "$NATIVE_MACHINE"
+          git log -1 --format='Building %H'
+          bash ci/debian-check.sh debian:bookworm-slim
